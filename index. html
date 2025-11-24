@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rubik 3D - Tomy Adista Sanjaya</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #container { width: 100vw; height: 100vh; }
+        
+        /* UI Overlay */
+        #ui {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            background: rgba(0, 0, 0, 0.7); /* Sedikit lebih gelap agar teks terbaca */
+            padding: 20px;
+            border-radius: 15px;
+            backdrop-filter: blur(8px);
+            color: white;
+            pointer-events: none;
+            width: 320px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        h1 { margin: 0; font-size: 1.5rem; color: #fff; letter-spacing: 1px; }
+        
+        .creator-name {
+            font-size: 0.9rem;
+            color: #4285f4; /* Warna biru Google/Tech */
+            margin: 5px 0 15px 0;
+            font-weight: 500;
+        }
+
+        p.info { font-size: 0.8rem; color: #ccc; margin-bottom: 10px; }
+
+        .controls { pointer-events: auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+        
+        button {
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            padding: 10px 5px;
+            cursor: pointer;
+            border-radius: 6px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        button:hover { background: #555; transform: translateY(-2px); }
+        button:active { transform: translateY(0); }
+        
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            pointer-events: auto;
+        }
+
+        .btn-scramble { background: #4285f4; border: none; flex: 1; padding: 12px; }
+        .btn-scramble:hover { background: #3367d6; box-shadow: 0 0 10px rgba(66, 133, 244, 0.5); }
+        
+        .btn-reset { background: #ea4335; border: none; flex: 1; padding: 12px; }
+        .btn-reset:hover { background: #c5221f; box-shadow: 0 0 10px rgba(234, 67, 53, 0.5); }
+
+        .instructions {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(255,255,255,0.5);
+            font-size: 0.85rem;
+            pointer-events: none;
+            line-height: 1.5;
+        }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div class="instructions">
+        <b>Panduan Kontrol:</b><br>
+        🖱️ Klik Kiri + Geser: Putar Kamera<br>
+        🔍 Scroll: Zoom In/Out<br>
+        🖐️ Klik Kanan + Geser: Geser Posisi
+    </div>
+
+    <div id="container"></div>
+
+    <div id="ui">
+        <h1>RUBIK'S 3D</h1>
+        <div class="creator-name">Dibuat oleh Tomy Adista Sanjaya</div>
+        
+        <p class="info">Keyboard: U, D, L, R, F, B</p>
+        
+        <div class="controls">
+            <button onclick="rotateMove('L')">L</button>
+            <button onclick="rotateMove('R')">R</button>
+            <button onclick="rotateMove('U')">U</button>
+            <button onclick="rotateMove('D')">D</button>
+            <button onclick="rotateMove('F')">F</button>
+            <button onclick="rotateMove('B')">B</button>
+        </div>
+
+        <div class="action-buttons">
+            <button class="btn-scramble" onclick="scrambleCube()">Acak</button>
+            <button class="btn-reset" onclick="resetGame()">Reset</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+        // --- Setup Scene ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x121212); // Background sedikit lebih gelap
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(6, 5, 8); 
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio); // Agar tajam di layar HP
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // --- Pencahayaan ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        dirLight.position.set(5, 10, 7);
+        scene.add(dirLight);
+
+        // --- Definisi Warna & Geometri ---
+        const colors = {
+            U: 0xFFFFFF, D: 0xFFD500, F: 0x009E60, 
+            B: 0x0051BA, R: 0xC41E3A, L: 0xFF5800, Base: 0x111111
+        };
+        
+        const geometry = new RoundedBoxGeometry(0.95, 0.95, 0.95, 4, 0.1);
+        const baseMaterial = new THREE.MeshStandardMaterial({ color: colors.Base, roughness: 0.5 });
+
+        let cubes = []; 
+
+        function createCubelet(x, y, z) {
+            const materials = [
+                x === 1 ? new THREE.MeshStandardMaterial({ color: colors.R }) : baseMaterial,
+                x === -1 ? new THREE.MeshStandardMaterial({ color: colors.L }) : baseMaterial,
+                y === 1 ? new THREE.MeshStandardMaterial({ color: colors.U }) : baseMaterial,
+                y === -1 ? new THREE.MeshStandardMaterial({ color: colors.D }) : baseMaterial,
+                z === 1 ? new THREE.MeshStandardMaterial({ color: colors.F }) : baseMaterial,
+                z === -1 ? new THREE.MeshStandardMaterial({ color: colors.B }) : baseMaterial,
+            ];
+
+            const mesh = new THREE.Mesh(geometry, materials);
+            mesh.position.set(x, y, z);
+            mesh.userData = { x, y, z };
+            scene.add(mesh);
+            cubes.push(mesh);
+        }
+
+        function createFullRubik() {
+            if (cubes.length > 0) {
+                cubes.forEach(c => scene.remove(c));
+                cubes = [];
+            }
+            for(let x=-1; x<=1; x++) {
+                for(let y=-1; y<=1; y++) {
+                    for(let z=-1; z<=1; z++) {
+                        createCubelet(x, y, z);
+                    }
+                }
+            }
+        }
+        createFullRubik();
+
+        // --- Logika Animasi ---
+        let isAnimating = false;
+        
+        function rotateLayer(axis, layerValue, direction) {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            const targetCubes = cubes.filter(c => Math.round(c.position[axis]) === layerValue);
+            const pivot = new THREE.Object3D();
+            pivot.rotation.set(0, 0, 0);
+            scene.add(pivot);
+
+            targetCubes.forEach(c => pivot.attach(c));
+
+            const targetRot = Math.PI / 2 * direction * -1;
+            const duration = 300;
+            const startTime = Date.now();
+
+            function animateRotation() {
+                const now = Date.now();
+                const progress = Math.min((now - startTime) / duration, 1);
+                const ease = 1 - Math.pow(1 - progress, 3);
+                const currentAngle = targetRot * ease;
+                
+                if (axis === 'x') pivot.rotation.x = currentAngle;
+                if (axis === 'y') pivot.rotation.y = currentAngle;
+                if (axis === 'z') pivot.rotation.z = currentAngle;
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateRotation);
+                } else {
+                    if (axis === 'x') pivot.rotation.x = targetRot;
+                    if (axis === 'y') pivot.rotation.y = targetRot;
+                    if (axis === 'z') pivot.rotation.z = targetRot;
+                    pivot.updateMatrixWorld();
+                    
+                    targetCubes.forEach(c => {
+                        scene.attach(c);
+                        c.position.set(Math.round(c.position.x), Math.round(c.position.y), Math.round(c.position.z));
+                    });
+                    scene.remove(pivot);
+                    isAnimating = false;
+                }
+            }
+            animateRotation();
+        }
+
+        window.rotateMove = (move) => {
+            switch(move) {
+                case 'R': rotateLayer('x', 1, 1); break;
+                case 'L': rotateLayer('x', -1, -1); break;
+                case 'U': rotateLayer('y', 1, 1); break;
+                case 'D': rotateLayer('y', -1, -1); break;
+                case 'F': rotateLayer('z', 1, 1); break;
+                case 'B': rotateLayer('z', -1, -1); break;
+            }
+        };
+
+        window.scrambleCube = () => {
+            if(isAnimating) return;
+            const moves = ['R', 'L', 'U', 'D', 'F', 'B'];
+            let count = 0;
+            const maxMoves = 20; 
+            
+            function nextMove() {
+                if(count >= maxMoves) return;
+                const randomMove = moves[Math.floor(Math.random() * moves.length)];
+                window.rotateMove(randomMove);
+                count++;
+                setTimeout(nextMove, 100); 
+            }
+            nextMove();
+        };
+
+        window.resetGame = () => {
+            if (isAnimating) return; 
+            createFullRubik();
+            controls.reset(); 
+        };
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toUpperCase();
+            if (['R','L','U','D','F','B'].includes(key)) window.rotateMove(key);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
